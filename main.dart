@@ -5102,8 +5102,9 @@ class LeaderboardScreen extends StatefulWidget {
 }
 
 class _LeaderboardScreenState extends State<LeaderboardScreen> {
-  List topUsers = [];
+  List<Map<String, dynamic>> topUsers = [];
   bool isLoading = true;
+  String? loadError;
 
   @override
   void initState() {
@@ -5112,31 +5113,59 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   }
 
   Future<void> fetchLeaderboard() async {
+    if (mounted) {
+      setState(() {
+        isLoading = true;
+        loadError = null;
+      });
+    }
     try {
       final snap = await dbRef("leaderboard").get();
-      List temp = [];
+      List<Map<String, dynamic>> temp = [];
       if (snap.exists) {
-        (snap.value as Map).forEach((k, v) {
-          temp.add(Map.from(v));
-        });
-        temp.sort((a, b) => (b['score'] as int).compareTo(a['score'] as int));
+        final value = snap.value;
+        if (value is Map) {
+          value.forEach((key, entry) {
+            if (entry is Map && entry['score'] is num) {
+              temp.add(Map<String, dynamic>.from(entry));
+            }
+          });
+        }
+        temp.sort((a, b) => (b['score'] as num).compareTo(a['score'] as num));
         if (temp.length > 10) temp = temp.sublist(0, 10);
       }
       if (mounted) setState(() {
         topUsers = temp;
         isLoading = false;
       });
-    } catch (e) {
-      if (mounted) setState(() => isLoading = false);
+    } catch (_) {
+      if (mounted) setState(() {
+        loadError = "Couldn't load the leaderboard. Check your connection and try again.";
+        isLoading = false;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text("🏆 Top 10 Leaderboard")),
+      appBar: AppBar(
+        title: const Text("🏆 Top 10 Leaderboard"),
+        actions: [IconButton(onPressed: fetchLeaderboard, icon: const Icon(Icons.refresh), tooltip: "Refresh leaderboard")],
+      ),
       body: isLoading
           ? const Center(child: CircularProgressIndicator())
+          : loadError != null
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(loadError!, textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                      ElevatedButton(onPressed: fetchLeaderboard, child: const Text("Try again")),
+                    ],
+                  ),
+                )
           : topUsers.isEmpty
               ? const Center(child: Text("እስካሁን ምንም ውጤት አልተመዘገበም!"))
               : ListView.builder(
@@ -5149,8 +5178,8 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: borderCol(context))),
                       child: ListTile(
                         leading: CircleAvatar(backgroundColor: i == 0 ? Colors.amber : i == 1 ? Colors.grey.shade400 : Colors.brown.shade300, child: Text("${i + 1}", style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold))),
-                        title: Text(user['name'] ?? 'Unknown', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: textPrimary(context))),
-                        subtitle: Text("${user['subject']} • ${user['method']}", style: TextStyle(color: isDarkMode(context) ? Colors.greenAccent : Colors.green.shade700, fontSize: 12.5)),
+                        title: Text(user['name']?.toString() ?? 'Unknown', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: textPrimary(context))),
+                        subtitle: Text("${user['subject'] ?? 'Unknown'} • ${user['method'] ?? 'Exam'}", style: TextStyle(color: isDarkMode(context) ? Colors.greenAccent : Colors.green.shade700, fontSize: 12.5)),
                         trailing: Text("${user['score']} Pts", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: isDarkMode(context) ? Colors.amber : const Color(0xFF5B4FE9))),
                       ),
                     );
@@ -5164,7 +5193,8 @@ class QuizScreen extends StatefulWidget {
   final String examType;
   final String year;
   final String subject;
-  const QuizScreen({Key? key, required this.examType, required this.year, required this.subject}) : super(key: key);
+  final String mode;
+  const QuizScreen({Key? key, required this.examType, required this.year, required this.subject, required this.mode}) : super(key: key);
   @override
   _QuizScreenState createState() => _QuizScreenState();
 }
@@ -5178,6 +5208,7 @@ class _QuizScreenState extends State<QuizScreen> {
   int? selectedOptionIndex;
   bool isLoading = true;
   bool hasError = false;
+  bool _isCompleted = false;
   Timer? _timer;
   int _remainingSeconds = 0;
 
@@ -5200,7 +5231,7 @@ class _QuizScreenState extends State<QuizScreen> {
         if (mounted) setState(() => _remainingSeconds--);
       } else {
         timer.cancel();
-        if (mounted) showCompletionDialog(isTimeUp: true);
+        _finishQuiz(isTimeUp: true);
       }
     });
   }
@@ -5251,10 +5282,23 @@ class _QuizScreenState extends State<QuizScreen> {
       if (mounted) {
         setState(() {
           questions = rawList.where((q) => q != null && q is Map && q['question'] != null).toList();
-          if (widget.examType == 'trainer' || widget.examType == 'quizzes') questions.shuffle();
+          if (widget.mode == 'practice' || widget.examType == 'trainer' || widget.examType == 'quizzes') {
+            questions.shuffle();
+          }
+          if (widget.mode == 'practice') {
+            for (final question in questions) {
+              final options = parseOptions(question);
+              final correctId = int.tryParse(question['correct_option_id']?.toString() ?? '0') ?? 0;
+              if (correctId >= 0 && correctId < options.length) {
+                final optionOrder = List<int>.generate(options.length, (index) => index)..shuffle();
+                question['options'] = optionOrder.map((index) => options[index]).toList();
+                question['correct_option_id'] = optionOrder.indexOf(correctId);
+              }
+            }
+          }
           userAnswers = List.filled(questions.length, null);
           isLoading = false;
-          if (questions.isNotEmpty) fnStartTimer(questions.length);
+          if (widget.mode == 'exam' && questions.isNotEmpty) fnStartTimer(questions.length);
         });
       }
     } catch (e) {
@@ -5311,18 +5355,24 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   void nextQuestion() {
-    setState(() {
-      if (currentQuestionIndex < questions.length - 1) {
+    if (currentQuestionIndex < questions.length - 1) {
+      setState(() {
         currentQuestionIndex++;
         showExplanation = false;
         selectedOptionIndex = null;
-      } else {
-        _timer?.cancel();
-        _saveAnalyticsAndProgress();
-        _submitScoreToLeaderboard();
-        showCompletionDialog(isTimeUp: false);
-      }
-    });
+      });
+    } else {
+      _finishQuiz(isTimeUp: false);
+    }
+  }
+
+  Future<void> _finishQuiz({required bool isTimeUp}) async {
+    if (_isCompleted) return;
+    _isCompleted = true;
+    _timer?.cancel();
+    await _saveAnalyticsAndProgress();
+    if (widget.mode == 'exam') await _submitScoreToLeaderboard();
+    if (mounted) showCompletionDialog(isTimeUp: isTimeUp);
   }
 
   Future<void> _saveAnalyticsAndProgress() async {
@@ -5351,10 +5401,29 @@ class _QuizScreenState extends State<QuizScreen> {
     try {
       SharedPreferences prefs = await SharedPreferences.getInstance();
       String deviceId = prefs.getString('device_id') ?? '';
-      String name = prefs.getString('local_name') ?? 'Unknown';
-      String recordId = "${deviceId}_${widget.subject}_${widget.year}";
-      await dbRef("leaderboard/$recordId").set({"name": name, "score": score, "subject": widget.subject, "method": widget.examType.replaceAll('_', ' ').toUpperCase() + " (${widget.year})"});
-    } catch (e) {}
+      if (deviceId.isEmpty) return;
+      String name = prefs.getString('local_name') ?? 'Student';
+      String recordId = "${deviceId}_${widget.examType}_${widget.subject}_${widget.year}";
+      await dbRef("leaderboard/$recordId").runTransaction((Object? currentData) {
+        final existing = currentData is Map ? currentData : null;
+        final existingScore = existing?['score'];
+        if (existingScore is num && existingScore >= score) {
+          return Transaction.abort();
+        }
+        return Transaction.success({
+          "name": name,
+          "score": score,
+          "subject": widget.subject,
+          "method": "${widget.examType.replaceAll('_', ' ').toUpperCase()} (${widget.year})",
+        });
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Your exam score couldn't be saved to the leaderboard.")),
+        );
+      }
+    }
   }
 
   void showCompletionDialog({required bool isTimeUp}) {
@@ -5422,10 +5491,11 @@ class _QuizScreenState extends State<QuizScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text("${widget.subject} (${widget.year})", style: const TextStyle(fontSize: 16)),
+        title: Text("${widget.subject} (${widget.year}) • ${widget.mode == 'exam' ? 'Exam' : 'Practice'}", style: const TextStyle(fontSize: 16)),
         actions: [
           IconButton(icon: const Icon(Icons.star_border_rounded, color: Colors.amber), tooltip: "Bookmark Question", onPressed: _bookmarkCurrentQuestion),
-          Center(child: Padding(padding: const EdgeInsets.only(right: 14), child: Text("⏱ $timeStr", style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: dark ? Colors.amberAccent : const Color(0xFF5B4FE9))))),
+          if (widget.mode == 'exam')
+            Center(child: Padding(padding: const EdgeInsets.only(right: 14), child: Text("⏱ $timeStr", style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: dark ? Colors.amberAccent : const Color(0xFF5B4FE9))))),
         ],
       ),
       body: SingleChildScrollView(
@@ -5433,7 +5503,13 @@ class _QuizScreenState extends State<QuizScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text("Q: ${currentQuestionIndex + 1}/${questions.length}", style: TextStyle(color: textSecondary(context), fontWeight: FontWeight.bold)), Text("Score: $score", style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green))]),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text("Q: ${currentQuestionIndex + 1}/${questions.length}", style: TextStyle(color: textSecondary(context), fontWeight: FontWeight.bold)),
+                if (widget.mode == 'practice') Text("Score: $score", style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
+              ],
+            ),
             const SizedBox(height: 8),
             ClipRRect(
               borderRadius: BorderRadius.circular(6),
@@ -5454,7 +5530,10 @@ class _QuizScreenState extends State<QuizScreen> {
             ...List.generate(options.length, (i) {
               Color bCol = cardBg(context);
               Color txtCol = textPrimary(context);
-              if (showExplanation) {
+              if (widget.mode == 'exam' && selectedOptionIndex == i) {
+                bCol = const Color(0xFF5B4FE9);
+                txtCol = Colors.white;
+              } else if (showExplanation && widget.mode == 'practice') {
                 int correctId = int.tryParse(currentQ['correct_option_id']?.toString() ?? '0') ?? 0;
                 if (i == correctId) {
                   bCol = Colors.green.shade600;
@@ -5480,7 +5559,7 @@ class _QuizScreenState extends State<QuizScreen> {
                 ),
               );
             }),
-            if (showExplanation) ...[
+            if (showExplanation && widget.mode == 'practice') ...[
               const SizedBox(height: 10),
               Container(
                 padding: const EdgeInsets.all(14),
@@ -5488,11 +5567,28 @@ class _QuizScreenState extends State<QuizScreen> {
                 child: Text("💡 ${currentQ['explanation']?.toString() ?? 'ማብራሪያ የለውም።'}", style: TextStyle(color: dark ? Colors.amber : Colors.orange.shade900, fontSize: 14.5, height: 1.4)),
               ),
               const SizedBox(height: 18),
+            ],
+            if (widget.mode == 'exam') ...[
+              const SizedBox(height: 18),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF5B4FE9), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                onPressed: nextQuestion,
+                child: Text(
+                  currentQuestionIndex == questions.length - 1
+                      ? "Finish Exam"
+                      : showExplanation
+                          ? "Next Question ➡️"
+                          : "Skip Question ➡️",
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                ),
+              )
+            ],
+            if (showExplanation && widget.mode == 'practice') ...[
               ElevatedButton(
                 style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF5B4FE9), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                 onPressed: nextQuestion,
                 child: const Text("Next Question ➡️", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
-              )
+              ),
             ],
           ],
         ),
@@ -5616,8 +5712,90 @@ class SubjectSelectionScreen extends StatelessWidget {
         itemCount: ALL_COURSES.length,
         itemBuilder: (c, i) => ElevatedButton(
           style: ElevatedButton.styleFrom(backgroundColor: colors[i % colors.length], shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QuizScreen(examType: examType, year: year, subject: ALL_COURSES[i]))),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QuizModeSelectionScreen(examType: examType, year: year, subject: ALL_COURSES[i]))),
           child: Text(ALL_COURSES[i], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+        ),
+      ),
+    );
+  }
+}
+
+class QuizModeSelectionScreen extends StatelessWidget {
+  final String examType;
+  final String year;
+  final String subject;
+
+  const QuizModeSelectionScreen({
+    Key? key,
+    required this.examType,
+    required this.year,
+    required this.subject,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text("$subject • Choose Mode")),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            _buildModeCard(
+              context,
+              mode: 'exam',
+              title: "Exam Mode",
+              description: "Timed test. Answers and explanations are shown after you finish.",
+              icon: Icons.timer_outlined,
+              color: const Color(0xFF5B4FE9),
+            ),
+            const SizedBox(height: 14),
+            _buildModeCard(
+              context,
+              mode: 'practice',
+              title: "Practice Mode",
+              description: "Untimed, shuffled questions and choices with instant explanations.",
+              icon: Icons.school_outlined,
+              color: Colors.teal,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildModeCard(
+    BuildContext context, {
+    required String mode,
+    required String title,
+    required String description,
+    required IconData icon,
+    required Color color,
+  }) {
+    return Card(
+      color: cardBg(context),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: borderCol(context)),
+      ),
+      child: ListTile(
+        contentPadding: const EdgeInsets.all(16),
+        leading: Icon(icon, color: color, size: 32),
+        title: Text(title, style: TextStyle(color: textPrimary(context), fontWeight: FontWeight.bold)),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(description, style: TextStyle(color: textSecondary(context))),
+        ),
+        trailing: Icon(Icons.arrow_forward_ios, color: color, size: 18),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => QuizScreen(
+              examType: examType,
+              year: year,
+              subject: subject,
+              mode: mode,
+            ),
+          ),
         ),
       ),
     );
