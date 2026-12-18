@@ -3364,6 +3364,7 @@ class ProfileContent extends StatefulWidget {
 
 class _ProfileContentState extends State<ProfileContent> {
   Map subjectStats = {};
+  String profilePhotoBase64 = '';
 
   @override
   void initState() {
@@ -3374,9 +3375,71 @@ class _ProfileContentState extends State<ProfileContent> {
   Future<void> _loadAnalytics() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String raw = prefs.getString('subject_analytics') ?? '{}';
+    profilePhotoBase64 = prefs.getString('profile_photo_base64') ?? '';
+    if (profilePhotoBase64.isEmpty) {
+      final deviceId = prefs.getString('device_id') ?? '';
+      if (deviceId.isNotEmpty) {
+        try {
+          final snapshot = await dbRef("students/$deviceId/profile_photo").get();
+          if (snapshot.exists) {
+            profilePhotoBase64 = snapshot.value?.toString() ?? '';
+            if (profilePhotoBase64.isNotEmpty) {
+              await prefs.setString('profile_photo_base64', profilePhotoBase64);
+            }
+          }
+        } catch (_) {}
+      }
+    }
     try {
-      setState(() => subjectStats = jsonDecode(raw));
+      if (mounted) setState(() => subjectStats = jsonDecode(raw));
     } catch (_) {}
+  }
+
+  Future<void> _pickProfilePhoto() async {
+    try {
+      final picker = ImagePicker();
+      final image = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 300,
+        maxHeight: 300,
+        imageQuality: 50,
+      );
+      if (image == null) return;
+
+      final bytes = await image.readAsBytes();
+      if (bytes.lengthInBytes > 200 * 1024) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("ፎቶው ከተፈለገው መጠን ይበልጣል። ትንሽ ፎቶ ይምረጡ።")),
+          );
+        }
+        return;
+      }
+
+      final encoded = base64Encode(bytes);
+      SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setString('profile_photo_base64', encoded);
+      final deviceId = prefs.getString('device_id') ?? '';
+      if (deviceId.isNotEmpty) {
+        await dbRef("students/$deviceId/profile_photo").set(encoded);
+        await dbRef("leaderboard").get().then((snapshot) async {
+          if (!snapshot.exists || snapshot.value is! Map) return;
+          for (final entry in (snapshot.value as Map).entries) {
+            final key = entry.key.toString();
+            if (key.startsWith("${deviceId}_")) {
+              await dbRef("leaderboard/$key/profile_photo").set(encoded);
+            }
+          }
+        }).catchError((_) {});
+      }
+      if (mounted) setState(() => profilePhotoBase64 = encoded);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("ፎቶውን ማስቀመጥ አልተቻለም።")),
+        );
+      }
+    }
   }
 
   @override
@@ -3389,10 +3452,31 @@ class _ProfileContentState extends State<ProfileContent> {
       child: Column(
         children: [
           const SizedBox(height: 6),
-          CircleAvatar(
-            radius: 46,
-            backgroundColor: isVip ? Colors.amber : const Color(0xFF5B4FE9),
-            child: Icon(isVip ? Icons.workspace_premium : Icons.person, size: 48, color: isVip ? Colors.black : Colors.white),
+          GestureDetector(
+            onTap: _pickProfilePhoto,
+            child: Stack(
+              children: [
+                CircleAvatar(
+                  radius: 46,
+                  backgroundColor: isVip ? Colors.amber : const Color(0xFF5B4FE9),
+                  backgroundImage: profilePhotoBase64.isNotEmpty
+                      ? MemoryImage(base64Decode(profilePhotoBase64))
+                      : null,
+                  child: profilePhotoBase64.isEmpty
+                      ? Icon(isVip ? Icons.workspace_premium : Icons.person, size: 48, color: isVip ? Colors.black : Colors.white)
+                      : null,
+                ),
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: CircleAvatar(
+                    radius: 15,
+                    backgroundColor: const Color(0xFF5B4FE9),
+                    child: const Icon(Icons.camera_alt, size: 16, color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 14),
           Text(widget.userName, style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: textPrimary(context))),
@@ -5105,6 +5189,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   List<Map<String, dynamic>> topUsers = [];
   bool isLoading = true;
   String? loadError;
+  String selectedSubject = "Mathematics";
 
   @override
   void initState() {
@@ -5126,13 +5211,41 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
         final value = snap.value;
         if (value is Map) {
           value.forEach((key, entry) {
-            if (entry is Map && entry['score'] is num) {
-              temp.add(Map<String, dynamic>.from(entry));
+            if (entry is Map) {
+              final record = Map<String, dynamic>.from(entry);
+              final subject = record['subject']?.toString();
+              if (subject == selectedSubject) {
+                final percentage = record['percentage'] is num
+                    ? (record['percentage'] as num).toDouble()
+                    : record['score'] is num
+                        ? ((record['score'] as num).clamp(0, 100)).toDouble()
+                        : null;
+                if (percentage != null) {
+                  record['percentage'] = percentage;
+                  record['record_key'] = key.toString();
+                  temp.add(record);
+                }
+              }
             }
           });
         }
-        temp.sort((a, b) => (b['score'] as num).compareTo(a['score'] as num));
-        if (temp.length > 10) temp = temp.sublist(0, 10);
+        temp.sort((a, b) {
+          final scoreCompare = (b['percentage'] as double).compareTo(a['percentage'] as double);
+          if (scoreCompare != 0) return scoreCompare;
+          return (a['name']?.toString() ?? '').compareTo(b['name']?.toString() ?? '');
+        });
+        await Future.wait(temp.map((record) async {
+          if ((record['profile_photo']?.toString() ?? '').isNotEmpty) return;
+          final deviceId = record['device_id']?.toString();
+          if (deviceId == null || deviceId.isEmpty) return;
+          try {
+            final photoSnapshot = await dbRef("students/$deviceId/profile_photo").get();
+            if (photoSnapshot.exists) {
+              record['profile_photo'] = photoSnapshot.value?.toString() ?? '';
+            }
+          } catch (_) {}
+        }));
+        if (temp.length > 15) temp = temp.sublist(0, 15);
       }
       if (mounted) setState(() {
         topUsers = temp;
@@ -5150,41 +5263,79 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text("🏆 Top 10 Leaderboard"),
+        title: const Text("🏆 Top 15 Leaderboard"),
         actions: [IconButton(onPressed: fetchLeaderboard, icon: const Icon(Icons.refresh), tooltip: "Refresh leaderboard")],
       ),
-      body: isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : loadError != null
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(loadError!, textAlign: TextAlign.center),
-                      const SizedBox(height: 12),
-                      ElevatedButton(onPressed: fetchLeaderboard, child: const Text("Try again")),
-                    ],
-                  ),
-                )
-          : topUsers.isEmpty
-              ? const Center(child: Text("እስካሁን ምንም ውጤት አልተመዘገበም!"))
-              : ListView.builder(
-                  padding: const EdgeInsets.all(12),
-                  itemCount: topUsers.length,
-                  itemBuilder: (c, i) {
-                    var user = topUsers[i];
-                    return Card(
-                      color: cardBg(context),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: borderCol(context))),
-                      child: ListTile(
-                        leading: CircleAvatar(backgroundColor: i == 0 ? Colors.amber : i == 1 ? Colors.grey.shade400 : Colors.brown.shade300, child: Text("${i + 1}", style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold))),
-                        title: Text(user['name']?.toString() ?? 'Unknown', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: textPrimary(context))),
-                        subtitle: Text("${user['subject'] ?? 'Unknown'} • ${user['method'] ?? 'Exam'}", style: TextStyle(color: isDarkMode(context) ? Colors.greenAccent : Colors.green.shade700, fontSize: 12.5)),
-                        trailing: Text("${user['score']} Pts", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: isDarkMode(context) ? Colors.amber : const Color(0xFF5B4FE9))),
-                      ),
-                    );
-                  },
-                ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+            child: DropdownButtonFormField<String>(
+              value: selectedSubject,
+              decoration: InputDecoration(
+                labelText: "Course",
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              items: ALL_COURSES.map((subject) => DropdownMenuItem(value: subject, child: Text(subject))).toList(),
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() => selectedSubject = value);
+                fetchLeaderboard();
+              },
+            ),
+          ),
+          Expanded(
+            child: isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : loadError != null
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(loadError!, textAlign: TextAlign.center),
+                            const SizedBox(height: 12),
+                            ElevatedButton(onPressed: fetchLeaderboard, child: const Text("Try again")),
+                          ],
+                        ),
+                      )
+                    : topUsers.isEmpty
+                        ? const Center(child: Text("እስካሁን ምንም ውጤት አልተመዘገበም!"))
+                        : ListView.builder(
+                            padding: const EdgeInsets.all(12),
+                            itemCount: topUsers.length,
+                            itemBuilder: (c, i) {
+                              var user = topUsers[i];
+                              final percentage = (user['percentage'] as double);
+                              final photo = user['profile_photo']?.toString() ?? '';
+                              final rankColor = i == 0
+                                  ? Colors.amber
+                                  : i == 1
+                                      ? Colors.grey.shade400
+                                      : i == 2
+                                          ? Colors.brown.shade300
+                                          : const Color(0xFF5B4FE9);
+                              return Card(
+                                color: cardBg(context),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: borderCol(context))),
+                                child: ListTile(
+                                  leading: CircleAvatar(
+                                    radius: 24,
+                                    backgroundColor: rankColor,
+                                    backgroundImage: photo.isNotEmpty ? MemoryImage(base64Decode(photo)) : null,
+                                    child: photo.isEmpty
+                                        ? Text("${i + 1}", style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold))
+                                        : null,
+                                  ),
+                                  title: Text(user['name']?.toString() ?? 'Unknown', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: textPrimary(context))),
+                                  subtitle: Text("${i + 1}ኛ ደረጃ • $selectedSubject", style: TextStyle(color: isDarkMode(context) ? Colors.greenAccent : Colors.green.shade700, fontSize: 12.5)),
+                                  trailing: Text("${percentage.toStringAsFixed(1)}%", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: isDarkMode(context) ? Colors.amber : const Color(0xFF5B4FE9))),
+                                ),
+                              );
+                            },
+                          ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -5371,7 +5522,7 @@ class _QuizScreenState extends State<QuizScreen> {
     _isCompleted = true;
     _timer?.cancel();
     await _saveAnalyticsAndProgress();
-    if (widget.mode == 'exam') await _submitScoreToLeaderboard();
+    await _submitScoreToLeaderboard();
     if (mounted) showCompletionDialog(isTimeUp: isTimeUp);
   }
 
@@ -5397,24 +5548,44 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   Future<void> _submitScoreToLeaderboard() async {
-    if (score == 0) return;
     try {
       SharedPreferences prefs = await SharedPreferences.getInstance();
       String deviceId = prefs.getString('device_id') ?? '';
       if (deviceId.isEmpty) return;
       String name = prefs.getString('local_name') ?? 'Student';
-      String recordId = "${deviceId}_${widget.examType}_${widget.subject}_${widget.year}";
+      String photo = prefs.getString('profile_photo_base64') ?? '';
+      String sub = widget.subject == "Maths" ? "Mathematics" : widget.subject;
+      String statsRaw = prefs.getString('subject_analytics') ?? '{}';
+      Map stats = jsonDecode(statsRaw);
+      Map subjectRecord = stats[sub] is Map ? Map.from(stats[sub]) : {"correct": 0, "total": 0};
+      int correct = int.tryParse(subjectRecord["correct"]?.toString() ?? '0') ?? 0;
+      int total = int.tryParse(subjectRecord["total"]?.toString() ?? '0') ?? 0;
+      if (total <= 0) return;
+      double percentage = ((correct / total) * 100).clamp(0, 100).toDouble();
+      String recordId = "${deviceId}_${sub}";
       await dbRef("leaderboard/$recordId").runTransaction((Object? currentData) {
         final existing = currentData is Map ? currentData : null;
-        final existingScore = existing?['score'];
-        if (existingScore is num && existingScore >= score) {
-          return Transaction.abort();
+        final existingPercentage = existing?['percentage'];
+        if (existingPercentage is num && existingPercentage.toDouble() >= percentage) {
+          final retained = Map<String, dynamic>.from(existing!);
+          retained["name"] = name;
+          retained["device_id"] = deviceId;
+          if (photo.isNotEmpty) retained["profile_photo"] = photo;
+          if (existingPercentage.toDouble() == percentage) {
+            retained["correct"] = correct;
+            retained["total"] = total;
+          }
+          return Transaction.success(retained);
         }
         return Transaction.success({
           "name": name,
-          "score": score,
-          "subject": widget.subject,
-          "method": "${widget.examType.replaceAll('_', ' ').toUpperCase()} (${widget.year})",
+          "device_id": deviceId,
+          "percentage": percentage,
+          "correct": correct,
+          "total": total,
+          "subject": sub,
+          "profile_photo": photo,
+          "method": "Cumulative course progress",
         });
       });
     } catch (_) {
