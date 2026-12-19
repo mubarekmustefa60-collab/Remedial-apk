@@ -937,12 +937,8 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
           final snapshot = await dbRef("students/$deviceId/status").get().timeout(const Duration(seconds: 5));
           if (snapshot.exists) {
             String remoteStatus = snapshot.value.toString();
-            if (localStatus == 'vip' && remoteStatus != 'blocked') {
-              localStatus = 'vip';
-            } else {
-              localStatus = remoteStatus;
-              await prefs.setString('local_status', localStatus);
-            }
+            localStatus = remoteStatus;
+            await prefs.setString('local_status', localStatus);
           }
         } catch (_) {}
       }
@@ -1429,14 +1425,10 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   Future<void> refreshStatus() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String deviceId = prefs.getString('device_id') ?? '';
-    String cachedStatus = prefs.getString('local_status') ?? 'free';
     try {
       final snapshot = await dbRef("students/$deviceId/status").get().timeout(const Duration(seconds: 5));
       if (snapshot.exists) {
         String newStatus = snapshot.value.toString();
-        if (cachedStatus == 'vip' && newStatus != 'blocked') {
-          newStatus = 'vip';
-        }
         await prefs.setString('local_status', newStatus);
         setState(() => appStatus = newStatus);
         await _setupPushNotifications(newStatus == 'vip');
@@ -4904,7 +4896,7 @@ class _AdminStudentListScreenState extends State<AdminStudentListScreen> {
   Future<void> updateStudentStatus(String deviceId, String newStatus) async {
     try {
       await dbRef("students/$deviceId").update({"status": newStatus});
-      fetchStudents();
+      await fetchStudents();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("ስቴተስ ወደ $newStatus ተቀይሯል!")));
     } catch (e) {}
   }
@@ -4957,12 +4949,25 @@ class _AdminStudentListScreenState extends State<AdminStudentListScreen> {
                           bool isVip = s['status'] == 'vip';
                           bool isBlocked = s['status'] == 'blocked';
                           String ver = (s['app_version'] ?? 'Old').toString();
+                          final photo = s['profile_photo']?.toString() ?? '';
+                          Uint8List? photoBytes;
+                          if (photo.isNotEmpty) {
+                            try {
+                              photoBytes = base64Decode(photo);
+                            } catch (_) {}
+                          }
                           return Card(
                             color: cardBg(context),
                             margin: const EdgeInsets.only(bottom: 10),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: borderCol(context))),
                             child: ListTile(
-                              leading: CircleAvatar(backgroundColor: isBlocked ? Colors.red : (isVip ? Colors.amber : Colors.blueGrey), child: Icon(isBlocked ? Icons.block : Icons.person, color: Colors.black)),
+                              leading: CircleAvatar(
+                                backgroundColor: isBlocked ? Colors.red : (isVip ? Colors.amber : Colors.blueGrey),
+                                backgroundImage: photoBytes != null ? MemoryImage(photoBytes) : null,
+                                child: photoBytes == null
+                                    ? Icon(isBlocked ? Icons.block : Icons.person, color: Colors.black)
+                                    : null,
+                              ),
                               title: Row(
                                 children: [
                                   Flexible(child: Text(s['full_name'] ?? 'Unknown', overflow: TextOverflow.ellipsis, style: TextStyle(color: isBlocked ? Colors.redAccent : textPrimary(context), fontWeight: FontWeight.bold))),
@@ -5095,6 +5100,24 @@ class _AdminReceiptsScreenState extends State<AdminReceiptsScreen> {
   Future<void> decideReceipt(String deviceId, String decision) async {
     try {
       await dbRef("students/$deviceId").update({"status": decision});
+      if (decision == 'vip') {
+        try {
+          final receipt = await dbRef("receipts/$deviceId/data").get();
+          if (receipt.exists && receipt.value != null) {
+            final photo = receipt.value.toString();
+            await dbRef("students/$deviceId/profile_photo").set(photo);
+            final leaderboard = await dbRef("leaderboard").get();
+            if (leaderboard.exists && leaderboard.value is Map) {
+              for (final entry in (leaderboard.value as Map).entries) {
+                final key = entry.key.toString();
+                if (key.startsWith("${deviceId}_")) {
+                  await dbRef("leaderboard/$key/profile_photo").set(photo);
+                }
+              }
+            }
+          }
+        } catch (_) {}
+      }
       _decodedImageCache.remove(deviceId);
       setState(() {
         pendingStudents.removeWhere((item) => item['device_id'] == deviceId);
