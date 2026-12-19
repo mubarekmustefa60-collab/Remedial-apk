@@ -19,7 +19,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:file_picker/file_picker.dart';
 
-const String APP_VERSION = "1.5.0";
+const String APP_VERSION = "1.6.0";
 const int OWNER_ADMIN_ID = 5053;
 
 const String DEFAULT_DIRECT_APK_URL =
@@ -44,6 +44,60 @@ const MethodChannel _securityChannel = MethodChannel("com.remedial.matrix/securi
 final FlutterLocalNotificationsPlugin _localNotifications = FlutterLocalNotificationsPlugin();
 
 final ValueNotifier<ThemeMode> appThemeMode = ValueNotifier<ThemeMode>(ThemeMode.light);
+final ValueNotifier<String> appLanguage = ValueNotifier<String>('am');
+
+const Map<String, Map<String, String>> APP_TEXT = {
+  'am': {
+    'choose_language': 'ቋንቋ ይምረጡ',
+    'continue': 'ቀጥል',
+    'welcome': 'እንኳን ወደ Remedial Matrix በደህና መጡ',
+    'welcome_desc': 'ትምህርትዎን፣ ፈተናዎችዎን እና ውጤቶችዎን በቀላል መንገድ ይከታተሉ።',
+    'guide_title': 'መተግበሪያውን እንዴት እንደሚጠቀሙ',
+    'home_help': 'ዋና ገጽ፦ ኮርሱን፣ ፈተናውን፣ ውጤቱንና ማዘመኛውን ይከተላል።',
+    'schedule_help': 'Schedule & Outline፦ የየቀኑን የጥናት መርሃ ግብር ይመልከቱና ተማርአው ያለዎትን ይዘግቡ።',
+    'profile_help': 'Profile፦ ፎቶዎን ይቀይሩ፣ ቋንቋዎን ይቀይሩ፣ ውጤቶችዎን እና ታሪክዎን ይመልከቱ።',
+    'exam_help': 'Exam Mode ጊዜ ያለው፣ መልሶች ማሳያ በፈተና ማብቂያ ላይ ያሳያል። Practice Mode ግን ጥያቄንና ምርጫውን ያዘጋጃል፣ እያንዳንዱን መልስ በቀጥታ ያሳያል።',
+    'got_it': 'ተረድቼዋለሁ',
+    'language': 'ቋንቋ',
+    'home': 'ዋና',
+    'schedule': 'መርሃ ግብር',
+    'profile': 'ፕሮፋይል',
+  },
+  'en': {
+    'choose_language': 'Choose language',
+    'continue': 'Continue',
+    'welcome': 'Welcome to Remedial Matrix',
+    'welcome_desc': 'Track your study, quizzes, and results in one place.',
+    'guide_title': 'How to use the app',
+    'home_help': 'Home: access courses, exams, leaderboard, updates, and your current activity.',
+    'schedule_help': 'Schedule & Outline: view your daily study plan and mark topics as completed.',
+    'profile_help': 'Profile: change your photo and language, then review your progress and status.',
+    'exam_help': 'Exam Mode is timed and reveals answers at the end. Practice Mode shuffles questions and choices and explains each answer immediately.',
+    'got_it': 'Got it',
+    'language': 'Language',
+    'home': 'Home',
+    'schedule': 'Schedule & Outline',
+    'profile': 'Profile',
+  },
+  'om': {
+    'choose_language': 'Afaan filadhu',
+    'continue': 'Itti fufi',
+    'welcome': 'Baga Remedial Matrix dhuftan',
+    'welcome_desc': 'Barnoota, qormaata fi bu’aa kee iddoo tokkotti hordofi.',
+    'guide_title': 'Akkaataa appicha fayyadamuu',
+    'home_help': 'Mana: koorsii, qormaata, leaderboard, haaromsaa fi hojii kee ilaaluu.',
+    'schedule_help': 'Sagantaa: sagantaa barnootaa guyyaa guyyaa ilaali, mata duree xumurte mirkaneessi.',
+    'profile_help': 'Profaayilii: suuraa fi afaan kee jijjiiri; adeemsa fi sadarkaa kee ilaalu.',
+    'exam_help': 'Exam Mode yeroo qaba, deebii xumura qormaataatti agarsiisa. Practice Mode gaaffii fi filannoo walmaksa, deebii yeroo qofa ibsa.',
+    'got_it': 'Naaf gale',
+    'language': 'Afaan',
+    'home': 'Mana',
+    'schedule': 'Sagantaa',
+    'profile': 'Profaayilii',
+  },
+};
+
+String tr(String key) => APP_TEXT[appLanguage.value]?[key] ?? APP_TEXT['am']?[key] ?? key;
 
 bool isDarkMode(BuildContext context) => Theme.of(context).brightness == Brightness.dark;
 Color cardBg(BuildContext context) => isDarkMode(context) ? const Color(0xFF181B28) : Colors.white;
@@ -321,6 +375,7 @@ void main() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     bool savedDark = prefs.getBool('is_dark_mode') ?? false;
     appThemeMode.value = savedDark ? ThemeMode.dark : ThemeMode.light;
+    appLanguage.value = prefs.getString('app_language') ?? 'am';
   } catch (_) {}
   await _initLocalNotifications();
   await _initFirebaseWithDynamicSwitcher();
@@ -432,16 +487,21 @@ class RemedialApp extends StatelessWidget {
   const RemedialApp({Key? key}) : super(key: key);
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<ThemeMode>(
-      valueListenable: appThemeMode,
-      builder: (context, mode, _) {
-        return MaterialApp(
-          debugShowCheckedModeBanner: false,
-          title: 'Remedial Matrix',
-          themeMode: mode,
-          theme: _buildAppTheme(Brightness.light),
-          darkTheme: _buildAppTheme(Brightness.dark),
-          home: const AuthCheckScreen(),
+    return ValueListenableBuilder<String>(
+      valueListenable: appLanguage,
+      builder: (context, language, _) {
+        return ValueListenableBuilder<ThemeMode>(
+          valueListenable: appThemeMode,
+          builder: (context, mode, _) {
+            return MaterialApp(
+              debugShowCheckedModeBanner: false,
+              title: 'Remedial Matrix',
+              themeMode: mode,
+              theme: _buildAppTheme(Brightness.light),
+              darkTheme: _buildAppTheme(Brightness.dark),
+              home: const AuthCheckScreen(),
+            );
+          },
         );
       },
     );
@@ -901,6 +961,144 @@ bool isOwnerUser(int shortId, String name) {
   return (shortId == OWNER_ADMIN_ID) || (name.toLowerCase().trim() == "mubarek mustefa");
 }
 
+class LanguageGateScreen extends StatefulWidget {
+  final VoidCallback onCompleted;
+  const LanguageGateScreen({Key? key, required this.onCompleted}) : super(key: key);
+  @override
+  State<LanguageGateScreen> createState() => _LanguageGateScreenState();
+}
+
+class _LanguageGateScreenState extends State<LanguageGateScreen> {
+  int step = 0;
+  String selected = '';
+
+  @override
+  void initState() {
+    super.initState();
+    selected = appLanguage.value;
+  }
+
+  Future<void> _complete() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('app_language', selected);
+    await prefs.setString('onboarding_version', APP_VERSION);
+    appLanguage.value = selected;
+    widget.onCompleted();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = isDarkMode(context);
+    final languageName = {'am': 'አማርኛ', 'en': 'English', 'om': 'Afaan Oromoo'}[selected] ?? 'አማርኛ';
+
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(2, (index) => Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  width: step == index ? 28 : 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: step == index ? const Color(0xFF5B4FE9) : Colors.grey.shade400,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                )),
+              ),
+              const SizedBox(height: 32),
+              Expanded(
+                child: step == 0
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Icon(Icons.translate_rounded, size: 64, color: Color(0xFF5B4FE9)),
+                          const SizedBox(height: 18),
+                          Text(tr('choose_language'), textAlign: TextAlign.center, style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: textPrimary(context))),
+                          const SizedBox(height: 24),
+                          ...[
+                            ['am', 'አማርኛ'],
+                            ['en', 'English'],
+                            ['om', 'Afaan Oromoo'],
+                          ].map((item) => Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                backgroundColor: selected == item[0] ? const Color(0xFF5B4FE9).withOpacity(0.12) : cardBg(context),
+                                side: BorderSide(color: selected == item[0] ? const Color(0xFF5B4FE9) : borderCol(context), width: selected == item[0] ? 2 : 1),
+                                padding: const EdgeInsets.symmetric(vertical: 16),
+                              ),
+                              onPressed: () {
+                                setState(() => selected = item[0]);
+                                appLanguage.value = item[0];
+                              },
+                              child: Text(item[1], style: TextStyle(fontSize: 18, color: textPrimary(context), fontWeight: FontWeight.bold)),
+                            ),
+                          )),
+                        ],
+                      )
+                    : SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(tr('welcome'), textAlign: TextAlign.center, style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: textPrimary(context))),
+                            const SizedBox(height: 8),
+                            Text(tr('welcome_desc'), textAlign: TextAlign.center, style: TextStyle(fontSize: 15, color: textSecondary(context))),
+                            const SizedBox(height: 20),
+                            Text(tr('guide_title'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: textPrimary(context))),
+                            const SizedBox(height: 12),
+                            _guideItem(context, Icons.dashboard_rounded, tr('home_help')),
+                            _guideItem(context, Icons.calendar_month_rounded, tr('schedule_help')),
+                            _guideItem(context, Icons.person_rounded, tr('profile_help')),
+                            _guideItem(context, Icons.quiz_rounded, tr('exam_help')),
+                            const SizedBox(height: 8),
+                            Text(languageName, textAlign: TextAlign.center, style: TextStyle(color: dark ? Colors.amber : const Color(0xFF5B4FE9), fontWeight: FontWeight.bold)),
+                          ],
+                        ),
+                      ),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF5B4FE9), padding: const EdgeInsets.symmetric(vertical: 16)),
+                onPressed: selected.isEmpty
+                    ? null
+                    : () {
+                        if (step == 0) {
+                          setState(() => step = 1);
+                        } else {
+                          _complete();
+                        }
+                      },
+                child: Text(step == 0 ? tr('continue') : tr('got_it'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _guideItem(BuildContext context, IconData icon, String text) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: cardBg(context), borderRadius: BorderRadius.circular(12), border: Border.all(color: borderCol(context))),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: const Color(0xFF5B4FE9)),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: TextStyle(color: textSecondary(context), height: 1.35))),
+        ],
+      ),
+    );
+  }
+}
+
 class AuthCheckScreen extends StatefulWidget {
   const AuthCheckScreen({Key? key}) : super(key: key);
   @override
@@ -911,6 +1109,7 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
   bool isLoading = true;
   bool isRegistered = false;
   String appStatus = 'free';
+  bool showLanguageGate = false;
 
   @override
   void initState() {
@@ -921,6 +1120,10 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
   Future<void> checkRegistration() async {
     try {
       SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String selectedLanguage = prefs.getString('app_language') ?? '';
+      final String completedVersion = prefs.getString('onboarding_version') ?? '';
+      showLanguageGate = selectedLanguage.isEmpty || completedVersion != APP_VERSION;
+      if (selectedLanguage.isNotEmpty) appLanguage.value = selectedLanguage;
       bool localRegistered = prefs.getBool('local_registered') ?? false;
       String localStatus = prefs.getString('local_status') ?? 'free';
       String deviceId = prefs.getString('device_id') ?? '';
@@ -957,6 +1160,11 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
   @override
   Widget build(BuildContext context) {
     if (isLoading) return const Scaffold(body: Center(child: CircularProgressIndicator(color: Colors.amber)));
+    if (showLanguageGate) {
+      return LanguageGateScreen(onCompleted: () {
+        if (mounted) setState(() => showLanguageGate = false);
+      });
+    }
     if (appStatus == 'blocked') return const BlockedScreen();
     if (!isRegistered) return const RegisterScreen();
     return MainMenuScreen(initialStatus: appStatus);
@@ -1435,6 +1643,32 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
         if (newStatus == 'blocked' && mounted) {
           Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const BlockedScreen()));
         }
+
+        Future<void> _showFeatureHelpOnce({
+          required String featureKey,
+          required String title,
+          required String text,
+        }) async {
+          final prefs = await SharedPreferences.getInstance();
+          final storageKey = 'first_tap_${APP_VERSION}_$featureKey';
+          if (prefs.getBool(storageKey) ?? false) return;
+          await prefs.setBool(storageKey, true);
+          if (!mounted) return;
+          await showDialog(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              title: Text(title),
+              content: Text(text),
+              actions: [
+                ElevatedButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF5B4FE9)),
+                  child: Text(tr('got_it'), style: const TextStyle(color: Colors.white)),
+                ),
+              ],
+            ),
+          );
+        }
       }
     } catch (e) {}
     _refreshProgressStats();
@@ -1526,13 +1760,20 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
         onTap: (index) {
+          if (index == 0) {
+            _showFeatureHelpOnce(featureKey: 'home_button', title: tr('home'), text: tr('home_help'));
+          } else if (index == 1) {
+            _showFeatureHelpOnce(featureKey: 'schedule_button', title: tr('schedule'), text: tr('schedule_help'));
+          } else if (index == 2) {
+            _showFeatureHelpOnce(featureKey: 'profile_button', title: tr('profile'), text: tr('profile_help'));
+          }
           setState(() => _currentIndex = index);
           _refreshProgressStats();
         },
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.dashboard_rounded), label: 'Home'),
-          BottomNavigationBarItem(icon: Icon(Icons.calendar_month_rounded), label: 'Schedule & Outline'),
-          BottomNavigationBarItem(icon: Icon(Icons.person_rounded), label: 'Profile'),
+        items: [
+          BottomNavigationBarItem(icon: const Icon(Icons.dashboard_rounded), label: tr('home')),
+          BottomNavigationBarItem(icon: const Icon(Icons.calendar_month_rounded), label: tr('schedule')),
+          BottomNavigationBarItem(icon: const Icon(Icons.person_rounded), label: tr('profile')),
         ],
       ),
     );
@@ -3483,6 +3724,32 @@ class _ProfileContentState extends State<ProfileContent> {
           const SizedBox(height: 10),
           Text("Status: ${widget.appStatus.toUpperCase()}  |  v$APP_VERSION  |  💎 ${widget.points} Pts  |  🔥 ${widget.streak}d", style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textSecondary(context))),
           const SizedBox(height: 16),
+
+          Container(
+            decoration: BoxDecoration(color: cardBg(context), borderRadius: BorderRadius.circular(14), border: Border.all(color: borderCol(context))),
+            child: ListTile(
+              leading: const Icon(Icons.translate_rounded, color: Color(0xFF5B4FE9)),
+              title: Text(tr('language'), style: TextStyle(color: textPrimary(context), fontWeight: FontWeight.bold)),
+              trailing: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: appLanguage.value,
+                  items: const [
+                    DropdownMenuItem(value: 'am', child: Text('አማርኛ')),
+                    DropdownMenuItem(value: 'en', child: Text('English')),
+                    DropdownMenuItem(value: 'om', child: Text('Afaan Oromoo')),
+                  ],
+                  onChanged: (value) async {
+                    if (value == null) return;
+                    final prefs = await SharedPreferences.getInstance();
+                    await prefs.setString('app_language', value);
+                    appLanguage.value = value;
+                    if (mounted) setState(() {});
+                  },
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
 
           Container(
             decoration: BoxDecoration(color: cardBg(context), borderRadius: BorderRadius.circular(14), border: Border.all(color: borderCol(context))),
