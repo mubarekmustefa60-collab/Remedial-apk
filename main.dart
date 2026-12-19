@@ -1643,38 +1643,38 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
         if (newStatus == 'blocked' && mounted) {
           Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const BlockedScreen()));
         }
-
-        Future<void> _showFeatureHelpOnce({
-          required String featureKey,
-          required String title,
-          required String text,
-        }) async {
-          final prefs = await SharedPreferences.getInstance();
-          final storageKey = 'first_tap_${APP_VERSION}_$featureKey';
-          if (prefs.getBool(storageKey) ?? false) return;
-          await prefs.setBool(storageKey, true);
-          if (!mounted) return;
-          await showDialog(
-            context: context,
-            builder: (dialogContext) => AlertDialog(
-              title: Text(title),
-              content: Text(text),
-              actions: [
-                ElevatedButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF5B4FE9)),
-                  child: Text(tr('got_it'), style: const TextStyle(color: Colors.white)),
-                ),
-              ],
-            ),
-          );
-        }
       }
     } catch (e) {}
     _refreshProgressStats();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("✅ ስቴተስ: ${appStatus.toUpperCase()} (v$APP_VERSION)"), backgroundColor: Colors.green));
     }
+  }
+
+  Future<void> _showFeatureHelpOnce({
+    required String featureKey,
+    required String title,
+    required String text,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final storageKey = 'first_tap_${APP_VERSION}_$featureKey';
+    if (prefs.getBool(storageKey) ?? false) return;
+    await prefs.setBool(storageKey, true);
+    if (!mounted) return;
+    await showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(text),
+        actions: [
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF5B4FE9)),
+            child: Text(tr('got_it'), style: const TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
