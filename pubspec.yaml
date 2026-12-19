@@ -1,7 +1,7 @@
 name: remedial_matrix
 description: Remedial Matrix Educational App
 publish_to: 'none'
-version: 1.4.0+5
+version: 1.6.0+7
 
 environment:
   sdk: '>=3.0.0 <4.0.0'

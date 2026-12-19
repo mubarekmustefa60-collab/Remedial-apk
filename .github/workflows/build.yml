@@ -242,11 +242,3 @@ jobs:
           name: Remedial-Matrix-Universal-APK
           path: Remedial_Matrix_Universal.apk
 
-      - name: Publish to Private Releases Backup
-        if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.3.0
-          name: Remedial Matrix v1.3.0
-          files: Remedial_Matrix_Universal.apk
-
