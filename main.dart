@@ -19,7 +19,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:file_picker/file_picker.dart';
 
-const String APP_VERSION = "1.5.0";
+const String APP_VERSION = "1.6.0";
 const int OWNER_ADMIN_ID = 5053;
 
 const String DEFAULT_DIRECT_APK_URL =
@@ -44,6 +44,60 @@ const MethodChannel _securityChannel = MethodChannel("com.remedial.matrix/securi
 final FlutterLocalNotificationsPlugin _localNotifications = FlutterLocalNotificationsPlugin();
 
 final ValueNotifier<ThemeMode> appThemeMode = ValueNotifier<ThemeMode>(ThemeMode.light);
+final ValueNotifier<String> appLanguage = ValueNotifier<String>('am');
+
+const Map<String, Map<String, String>> APP_TEXT = {
+  'am': {
+    'choose_language': 'ቋንቋ ይምረጡ',
+    'continue': 'ቀጥል',
+    'welcome': 'እንኳን ወደ Remedial Matrix በደህና መጡ',
+    'welcome_desc': 'ትምህርትዎን፣ ፈተናዎችዎን እና ውጤቶችዎን በቀላል መንገድ ይከታተሉ።',
+    'guide_title': 'መተግበሪያውን እንዴት እንደሚጠቀሙ',
+    'home_help': 'ዋና ገጽ፦ ኮርሱን፣ ፈተናውን፣ ውጤቱንና ማዘመኛውን ይከተላል።',
+    'schedule_help': 'Schedule & Outline፦ የየቀኑን የጥናት መርሃ ግብር ይመልከቱና ተማርአው ያለዎትን ይዘግቡ።',
+    'profile_help': 'Profile፦ ፎቶዎን ይቀይሩ፣ ቋንቋዎን ይቀይሩ፣ ውጤቶችዎን እና ታሪክዎን ይመልከቱ።',
+    'exam_help': 'Exam Mode ጊዜ ያለው፣ መልሶች ማሳያ በፈተና ማብቂያ ላይ ያሳያል። Practice Mode ግን ጥያቄንና ምርጫውን ያዘጋጃል፣ እያንዳንዱን መልስ በቀጥታ ያሳያል።',
+    'got_it': 'ተረድቼዋለሁ',
+    'language': 'ቋንቋ',
+    'home': 'ዋና',
+    'schedule': 'መርሃ ግብር',
+    'profile': 'ፕሮፋይል',
+  },
+  'en': {
+    'choose_language': 'Choose language',
+    'continue': 'Continue',
+    'welcome': 'Welcome to Remedial Matrix',
+    'welcome_desc': 'Track your study, quizzes, and results in one place.',
+    'guide_title': 'How to use the app',
+    'home_help': 'Home: access courses, exams, leaderboard, updates, and your current activity.',
+    'schedule_help': 'Schedule & Outline: view your daily study plan and mark topics as completed.',
+    'profile_help': 'Profile: change your photo and language, then review your progress and status.',
+    'exam_help': 'Exam Mode is timed and reveals answers at the end. Practice Mode shuffles questions and choices and explains each answer immediately.',
+    'got_it': 'Got it',
+    'language': 'Language',
+    'home': 'Home',
+    'schedule': 'Schedule & Outline',
+    'profile': 'Profile',
+  },
+  'om': {
+    'choose_language': 'Afaan filadhu',
+    'continue': 'Itti fufi',
+    'welcome': 'Baga Remedial Matrix dhuftan',
+    'welcome_desc': 'Barnoota, qormaata fi bu’aa kee iddoo tokkotti hordofi.',
+    'guide_title': 'Akkaataa appicha fayyadamuu',
+    'home_help': 'Mana: koorsii, qormaata, leaderboard, haaromsaa fi hojii kee ilaaluu.',
+    'schedule_help': 'Sagantaa: sagantaa barnootaa guyyaa guyyaa ilaali, mata duree xumurte mirkaneessi.',
+    'profile_help': 'Profaayilii: suuraa fi afaan kee jijjiiri; adeemsa fi sadarkaa kee ilaalu.',
+    'exam_help': 'Exam Mode yeroo qaba, deebii xumura qormaataatti agarsiisa. Practice Mode gaaffii fi filannoo walmaksa, deebii yeroo qofa ibsa.',
+    'got_it': 'Naaf gale',
+    'language': 'Afaan',
+    'home': 'Mana',
+    'schedule': 'Sagantaa',
+    'profile': 'Profaayilii',
+  },
+};
+
+String tr(String key) => APP_TEXT[appLanguage.value]?[key] ?? APP_TEXT['am']?[key] ?? key;
 
 bool isDarkMode(BuildContext context) => Theme.of(context).brightness == Brightness.dark;
 Color cardBg(BuildContext context) => isDarkMode(context) ? const Color(0xFF181B28) : Colors.white;
@@ -321,6 +375,7 @@ void main() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     bool savedDark = prefs.getBool('is_dark_mode') ?? false;
     appThemeMode.value = savedDark ? ThemeMode.dark : ThemeMode.light;
+    appLanguage.value = prefs.getString('app_language') ?? 'am';
   } catch (_) {}
   await _initLocalNotifications();
   await _initFirebaseWithDynamicSwitcher();
@@ -432,16 +487,21 @@ class RemedialApp extends StatelessWidget {
   const RemedialApp({Key? key}) : super(key: key);
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<ThemeMode>(
-      valueListenable: appThemeMode,
-      builder: (context, mode, _) {
-        return MaterialApp(
-          debugShowCheckedModeBanner: false,
-          title: 'Remedial Matrix',
-          themeMode: mode,
-          theme: _buildAppTheme(Brightness.light),
-          darkTheme: _buildAppTheme(Brightness.dark),
-          home: const AuthCheckScreen(),
+    return ValueListenableBuilder<String>(
+      valueListenable: appLanguage,
+      builder: (context, language, _) {
+        return ValueListenableBuilder<ThemeMode>(
+          valueListenable: appThemeMode,
+          builder: (context, mode, _) {
+            return MaterialApp(
+              debugShowCheckedModeBanner: false,
+              title: 'Remedial Matrix',
+              themeMode: mode,
+              theme: _buildAppTheme(Brightness.light),
+              darkTheme: _buildAppTheme(Brightness.dark),
+              home: const AuthCheckScreen(),
+            );
+          },
         );
       },
     );
@@ -901,6 +961,144 @@ bool isOwnerUser(int shortId, String name) {
   return (shortId == OWNER_ADMIN_ID) || (name.toLowerCase().trim() == "mubarek mustefa");
 }
 
+class LanguageGateScreen extends StatefulWidget {
+  final VoidCallback onCompleted;
+  const LanguageGateScreen({Key? key, required this.onCompleted}) : super(key: key);
+  @override
+  State<LanguageGateScreen> createState() => _LanguageGateScreenState();
+}
+
+class _LanguageGateScreenState extends State<LanguageGateScreen> {
+  int step = 0;
+  String selected = '';
+
+  @override
+  void initState() {
+    super.initState();
+    selected = appLanguage.value;
+  }
+
+  Future<void> _complete() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('app_language', selected);
+    await prefs.setString('onboarding_version', APP_VERSION);
+    appLanguage.value = selected;
+    widget.onCompleted();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = isDarkMode(context);
+    final languageName = {'am': 'አማርኛ', 'en': 'English', 'om': 'Afaan Oromoo'}[selected] ?? 'አማርኛ';
+
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(2, (index) => Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  width: step == index ? 28 : 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: step == index ? const Color(0xFF5B4FE9) : Colors.grey.shade400,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                )),
+              ),
+              const SizedBox(height: 32),
+              Expanded(
+                child: step == 0
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Icon(Icons.translate_rounded, size: 64, color: Color(0xFF5B4FE9)),
+                          const SizedBox(height: 18),
+                          Text(tr('choose_language'), textAlign: TextAlign.center, style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: textPrimary(context))),
+                          const SizedBox(height: 24),
+                          ...[
+                            ['am', 'አማርኛ'],
+                            ['en', 'English'],
+                            ['om', 'Afaan Oromoo'],
+                          ].map((item) => Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                backgroundColor: selected == item[0] ? const Color(0xFF5B4FE9).withOpacity(0.12) : cardBg(context),
+                                side: BorderSide(color: selected == item[0] ? const Color(0xFF5B4FE9) : borderCol(context), width: selected == item[0] ? 2 : 1),
+                                padding: const EdgeInsets.symmetric(vertical: 16),
+                              ),
+                              onPressed: () {
+                                setState(() => selected = item[0]);
+                                appLanguage.value = item[0];
+                              },
+                              child: Text(item[1], style: TextStyle(fontSize: 18, color: textPrimary(context), fontWeight: FontWeight.bold)),
+                            ),
+                          )),
+                        ],
+                      )
+                    : SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(tr('welcome'), textAlign: TextAlign.center, style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: textPrimary(context))),
+                            const SizedBox(height: 8),
+                            Text(tr('welcome_desc'), textAlign: TextAlign.center, style: TextStyle(fontSize: 15, color: textSecondary(context))),
+                            const SizedBox(height: 20),
+                            Text(tr('guide_title'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: textPrimary(context))),
+                            const SizedBox(height: 12),
+                            _guideItem(context, Icons.dashboard_rounded, tr('home_help')),
+                            _guideItem(context, Icons.calendar_month_rounded, tr('schedule_help')),
+                            _guideItem(context, Icons.person_rounded, tr('profile_help')),
+                            _guideItem(context, Icons.quiz_rounded, tr('exam_help')),
+                            const SizedBox(height: 8),
+                            Text(languageName, textAlign: TextAlign.center, style: TextStyle(color: dark ? Colors.amber : const Color(0xFF5B4FE9), fontWeight: FontWeight.bold)),
+                          ],
+                        ),
+                      ),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF5B4FE9), padding: const EdgeInsets.symmetric(vertical: 16)),
+                onPressed: selected.isEmpty
+                    ? null
+                    : () {
+                        if (step == 0) {
+                          setState(() => step = 1);
+                        } else {
+                          _complete();
+                        }
+                      },
+                child: Text(step == 0 ? tr('continue') : tr('got_it'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _guideItem(BuildContext context, IconData icon, String text) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: cardBg(context), borderRadius: BorderRadius.circular(12), border: Border.all(color: borderCol(context))),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: const Color(0xFF5B4FE9)),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: TextStyle(color: textSecondary(context), height: 1.35))),
+        ],
+      ),
+    );
+  }
+}
+
 class AuthCheckScreen extends StatefulWidget {
   const AuthCheckScreen({Key? key}) : super(key: key);
   @override
@@ -911,6 +1109,7 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
   bool isLoading = true;
   bool isRegistered = false;
   String appStatus = 'free';
+  bool showLanguageGate = false;
 
   @override
   void initState() {
@@ -921,6 +1120,10 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
   Future<void> checkRegistration() async {
     try {
       SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String selectedLanguage = prefs.getString('app_language') ?? '';
+      final String completedVersion = prefs.getString('onboarding_version') ?? '';
+      showLanguageGate = selectedLanguage.isEmpty || completedVersion != APP_VERSION;
+      if (selectedLanguage.isNotEmpty) appLanguage.value = selectedLanguage;
       bool localRegistered = prefs.getBool('local_registered') ?? false;
       String localStatus = prefs.getString('local_status') ?? 'free';
       String deviceId = prefs.getString('device_id') ?? '';
@@ -937,12 +1140,8 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
           final snapshot = await dbRef("students/$deviceId/status").get().timeout(const Duration(seconds: 5));
           if (snapshot.exists) {
             String remoteStatus = snapshot.value.toString();
-            if (localStatus == 'vip' && remoteStatus != 'blocked') {
-              localStatus = 'vip';
-            } else {
-              localStatus = remoteStatus;
-              await prefs.setString('local_status', localStatus);
-            }
+            localStatus = remoteStatus;
+            await prefs.setString('local_status', localStatus);
           }
         } catch (_) {}
       }
@@ -961,6 +1160,11 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
   @override
   Widget build(BuildContext context) {
     if (isLoading) return const Scaffold(body: Center(child: CircularProgressIndicator(color: Colors.amber)));
+    if (showLanguageGate) {
+      return LanguageGateScreen(onCompleted: () {
+        if (mounted) setState(() => showLanguageGate = false);
+      });
+    }
     if (appStatus == 'blocked') return const BlockedScreen();
     if (!isRegistered) return const RegisterScreen();
     return MainMenuScreen(initialStatus: appStatus);
@@ -1429,14 +1633,10 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   Future<void> refreshStatus() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String deviceId = prefs.getString('device_id') ?? '';
-    String cachedStatus = prefs.getString('local_status') ?? 'free';
     try {
       final snapshot = await dbRef("students/$deviceId/status").get().timeout(const Duration(seconds: 5));
       if (snapshot.exists) {
         String newStatus = snapshot.value.toString();
-        if (cachedStatus == 'vip' && newStatus != 'blocked') {
-          newStatus = 'vip';
-        }
         await prefs.setString('local_status', newStatus);
         setState(() => appStatus = newStatus);
         await _setupPushNotifications(newStatus == 'vip');
@@ -1449,6 +1649,32 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("✅ ስቴተስ: ${appStatus.toUpperCase()} (v$APP_VERSION)"), backgroundColor: Colors.green));
     }
+  }
+
+  Future<void> _showFeatureHelpOnce({
+    required String featureKey,
+    required String title,
+    required String text,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final storageKey = 'first_tap_${APP_VERSION}_$featureKey';
+    if (prefs.getBool(storageKey) ?? false) return;
+    await prefs.setBool(storageKey, true);
+    if (!mounted) return;
+    await showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(text),
+        actions: [
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF5B4FE9)),
+            child: Text(tr('got_it'), style: const TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -1534,13 +1760,20 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
         onTap: (index) {
+          if (index == 0) {
+            _showFeatureHelpOnce(featureKey: 'home_button', title: tr('home'), text: tr('home_help'));
+          } else if (index == 1) {
+            _showFeatureHelpOnce(featureKey: 'schedule_button', title: tr('schedule'), text: tr('schedule_help'));
+          } else if (index == 2) {
+            _showFeatureHelpOnce(featureKey: 'profile_button', title: tr('profile'), text: tr('profile_help'));
+          }
           setState(() => _currentIndex = index);
           _refreshProgressStats();
         },
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.dashboard_rounded), label: 'Home'),
-          BottomNavigationBarItem(icon: Icon(Icons.calendar_month_rounded), label: 'Schedule & Outline'),
-          BottomNavigationBarItem(icon: Icon(Icons.person_rounded), label: 'Profile'),
+        items: [
+          BottomNavigationBarItem(icon: const Icon(Icons.dashboard_rounded), label: tr('home')),
+          BottomNavigationBarItem(icon: const Icon(Icons.calendar_month_rounded), label: tr('schedule')),
+          BottomNavigationBarItem(icon: const Icon(Icons.person_rounded), label: tr('profile')),
         ],
       ),
     );
@@ -3364,6 +3597,7 @@ class ProfileContent extends StatefulWidget {
 
 class _ProfileContentState extends State<ProfileContent> {
   Map subjectStats = {};
+  String profilePhotoBase64 = '';
 
   @override
   void initState() {
@@ -3374,9 +3608,71 @@ class _ProfileContentState extends State<ProfileContent> {
   Future<void> _loadAnalytics() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String raw = prefs.getString('subject_analytics') ?? '{}';
+    profilePhotoBase64 = prefs.getString('profile_photo_base64') ?? '';
+    if (profilePhotoBase64.isEmpty) {
+      final deviceId = prefs.getString('device_id') ?? '';
+      if (deviceId.isNotEmpty) {
+        try {
+          final snapshot = await dbRef("students/$deviceId/profile_photo").get();
+          if (snapshot.exists) {
+            profilePhotoBase64 = snapshot.value?.toString() ?? '';
+            if (profilePhotoBase64.isNotEmpty) {
+              await prefs.setString('profile_photo_base64', profilePhotoBase64);
+            }
+          }
+        } catch (_) {}
+      }
+    }
     try {
-      setState(() => subjectStats = jsonDecode(raw));
+      if (mounted) setState(() => subjectStats = jsonDecode(raw));
     } catch (_) {}
+  }
+
+  Future<void> _pickProfilePhoto() async {
+    try {
+      final picker = ImagePicker();
+      final image = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 300,
+        maxHeight: 300,
+        imageQuality: 50,
+      );
+      if (image == null) return;
+
+      final bytes = await image.readAsBytes();
+      if (bytes.lengthInBytes > 200 * 1024) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("ፎቶው ከተፈለገው መጠን ይበልጣል። ትንሽ ፎቶ ይምረጡ።")),
+          );
+        }
+        return;
+      }
+
+      final encoded = base64Encode(bytes);
+      SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setString('profile_photo_base64', encoded);
+      final deviceId = prefs.getString('device_id') ?? '';
+      if (deviceId.isNotEmpty) {
+        await dbRef("students/$deviceId/profile_photo").set(encoded);
+        await dbRef("leaderboard").get().then((snapshot) async {
+          if (!snapshot.exists || snapshot.value is! Map) return;
+          for (final entry in (snapshot.value as Map).entries) {
+            final key = entry.key.toString();
+            if (key.startsWith("${deviceId}_")) {
+              await dbRef("leaderboard/$key/profile_photo").set(encoded);
+            }
+          }
+        }).catchError((_) {});
+      }
+      if (mounted) setState(() => profilePhotoBase64 = encoded);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("ፎቶውን ማስቀመጥ አልተቻለም።")),
+        );
+      }
+    }
   }
 
   @override
@@ -3389,10 +3685,31 @@ class _ProfileContentState extends State<ProfileContent> {
       child: Column(
         children: [
           const SizedBox(height: 6),
-          CircleAvatar(
-            radius: 46,
-            backgroundColor: isVip ? Colors.amber : const Color(0xFF5B4FE9),
-            child: Icon(isVip ? Icons.workspace_premium : Icons.person, size: 48, color: isVip ? Colors.black : Colors.white),
+          GestureDetector(
+            onTap: _pickProfilePhoto,
+            child: Stack(
+              children: [
+                CircleAvatar(
+                  radius: 46,
+                  backgroundColor: isVip ? Colors.amber : const Color(0xFF5B4FE9),
+                  backgroundImage: profilePhotoBase64.isNotEmpty
+                      ? MemoryImage(base64Decode(profilePhotoBase64))
+                      : null,
+                  child: profilePhotoBase64.isEmpty
+                      ? Icon(isVip ? Icons.workspace_premium : Icons.person, size: 48, color: isVip ? Colors.black : Colors.white)
+                      : null,
+                ),
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: CircleAvatar(
+                    radius: 15,
+                    backgroundColor: const Color(0xFF5B4FE9),
+                    child: const Icon(Icons.camera_alt, size: 16, color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 14),
           Text(widget.userName, style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: textPrimary(context))),
@@ -3407,6 +3724,32 @@ class _ProfileContentState extends State<ProfileContent> {
           const SizedBox(height: 10),
           Text("Status: ${widget.appStatus.toUpperCase()}  |  v$APP_VERSION  |  💎 ${widget.points} Pts  |  🔥 ${widget.streak}d", style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textSecondary(context))),
           const SizedBox(height: 16),
+
+          Container(
+            decoration: BoxDecoration(color: cardBg(context), borderRadius: BorderRadius.circular(14), border: Border.all(color: borderCol(context))),
+            child: ListTile(
+              leading: const Icon(Icons.translate_rounded, color: Color(0xFF5B4FE9)),
+              title: Text(tr('language'), style: TextStyle(color: textPrimary(context), fontWeight: FontWeight.bold)),
+              trailing: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: appLanguage.value,
+                  items: const [
+                    DropdownMenuItem(value: 'am', child: Text('አማርኛ')),
+                    DropdownMenuItem(value: 'en', child: Text('English')),
+                    DropdownMenuItem(value: 'om', child: Text('Afaan Oromoo')),
+                  ],
+                  onChanged: (value) async {
+                    if (value == null) return;
+                    final prefs = await SharedPreferences.getInstance();
+                    await prefs.setString('app_language', value);
+                    appLanguage.value = value;
+                    if (mounted) setState(() {});
+                  },
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
 
           Container(
             decoration: BoxDecoration(color: cardBg(context), borderRadius: BorderRadius.circular(14), border: Border.all(color: borderCol(context))),
@@ -4820,7 +5163,7 @@ class _AdminStudentListScreenState extends State<AdminStudentListScreen> {
   Future<void> updateStudentStatus(String deviceId, String newStatus) async {
     try {
       await dbRef("students/$deviceId").update({"status": newStatus});
-      fetchStudents();
+      await fetchStudents();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("ስቴተስ ወደ $newStatus ተቀይሯል!")));
     } catch (e) {}
   }
@@ -4873,12 +5216,25 @@ class _AdminStudentListScreenState extends State<AdminStudentListScreen> {
                           bool isVip = s['status'] == 'vip';
                           bool isBlocked = s['status'] == 'blocked';
                           String ver = (s['app_version'] ?? 'Old').toString();
+                          final photo = s['profile_photo']?.toString() ?? '';
+                          Uint8List? photoBytes;
+                          if (photo.isNotEmpty) {
+                            try {
+                              photoBytes = base64Decode(photo);
+                            } catch (_) {}
+                          }
                           return Card(
                             color: cardBg(context),
                             margin: const EdgeInsets.only(bottom: 10),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: borderCol(context))),
                             child: ListTile(
-                              leading: CircleAvatar(backgroundColor: isBlocked ? Colors.red : (isVip ? Colors.amber : Colors.blueGrey), child: Icon(isBlocked ? Icons.block : Icons.person, color: Colors.black)),
+                              leading: CircleAvatar(
+                                backgroundColor: isBlocked ? Colors.red : (isVip ? Colors.amber : Colors.blueGrey),
+                                backgroundImage: photoBytes != null ? MemoryImage(photoBytes) : null,
+                                child: photoBytes == null
+                                    ? Icon(isBlocked ? Icons.block : Icons.person, color: Colors.black)
+                                    : null,
+                              ),
                               title: Row(
                                 children: [
                                   Flexible(child: Text(s['full_name'] ?? 'Unknown', overflow: TextOverflow.ellipsis, style: TextStyle(color: isBlocked ? Colors.redAccent : textPrimary(context), fontWeight: FontWeight.bold))),
@@ -5011,6 +5367,24 @@ class _AdminReceiptsScreenState extends State<AdminReceiptsScreen> {
   Future<void> decideReceipt(String deviceId, String decision) async {
     try {
       await dbRef("students/$deviceId").update({"status": decision});
+      if (decision == 'vip') {
+        try {
+          final receipt = await dbRef("receipts/$deviceId/data").get();
+          if (receipt.exists && receipt.value != null) {
+            final photo = receipt.value.toString();
+            await dbRef("students/$deviceId/profile_photo").set(photo);
+            final leaderboard = await dbRef("leaderboard").get();
+            if (leaderboard.exists && leaderboard.value is Map) {
+              for (final entry in (leaderboard.value as Map).entries) {
+                final key = entry.key.toString();
+                if (key.startsWith("${deviceId}_")) {
+                  await dbRef("leaderboard/$key/profile_photo").set(photo);
+                }
+              }
+            }
+          }
+        } catch (_) {}
+      }
       _decodedImageCache.remove(deviceId);
       setState(() {
         pendingStudents.removeWhere((item) => item['device_id'] == deviceId);
@@ -5102,8 +5476,10 @@ class LeaderboardScreen extends StatefulWidget {
 }
 
 class _LeaderboardScreenState extends State<LeaderboardScreen> {
-  List topUsers = [];
+  List<Map<String, dynamic>> topUsers = [];
   bool isLoading = true;
+  String? loadError;
+  String selectedSubject = "Mathematics";
 
   @override
   void initState() {
@@ -5112,50 +5488,144 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   }
 
   Future<void> fetchLeaderboard() async {
+    if (mounted) {
+      setState(() {
+        isLoading = true;
+        loadError = null;
+      });
+    }
     try {
       final snap = await dbRef("leaderboard").get();
-      List temp = [];
+      List<Map<String, dynamic>> temp = [];
       if (snap.exists) {
-        (snap.value as Map).forEach((k, v) {
-          temp.add(Map.from(v));
+        final value = snap.value;
+        if (value is Map) {
+          value.forEach((key, entry) {
+            if (entry is Map) {
+              final record = Map<String, dynamic>.from(entry);
+              final subject = record['subject']?.toString();
+              if (subject == selectedSubject) {
+                final percentage = record['percentage'] is num
+                    ? (record['percentage'] as num).toDouble()
+                    : record['score'] is num
+                        ? ((record['score'] as num).clamp(0, 100)).toDouble()
+                        : null;
+                if (percentage != null) {
+                  record['percentage'] = percentage;
+                  record['record_key'] = key.toString();
+                  temp.add(record);
+                }
+              }
+            }
+          });
+        }
+        temp.sort((a, b) {
+          final scoreCompare = (b['percentage'] as double).compareTo(a['percentage'] as double);
+          if (scoreCompare != 0) return scoreCompare;
+          return (a['name']?.toString() ?? '').compareTo(b['name']?.toString() ?? '');
         });
-        temp.sort((a, b) => (b['score'] as int).compareTo(a['score'] as int));
-        if (temp.length > 10) temp = temp.sublist(0, 10);
+        await Future.wait(temp.map((record) async {
+          if ((record['profile_photo']?.toString() ?? '').isNotEmpty) return;
+          final deviceId = record['device_id']?.toString();
+          if (deviceId == null || deviceId.isEmpty) return;
+          try {
+            final photoSnapshot = await dbRef("students/$deviceId/profile_photo").get();
+            if (photoSnapshot.exists) {
+              record['profile_photo'] = photoSnapshot.value?.toString() ?? '';
+            }
+          } catch (_) {}
+        }));
+        if (temp.length > 15) temp = temp.sublist(0, 15);
       }
       if (mounted) setState(() {
         topUsers = temp;
         isLoading = false;
       });
-    } catch (e) {
-      if (mounted) setState(() => isLoading = false);
+    } catch (_) {
+      if (mounted) setState(() {
+        loadError = "Couldn't load the leaderboard. Check your connection and try again.";
+        isLoading = false;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text("🏆 Top 10 Leaderboard")),
-      body: isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : topUsers.isEmpty
-              ? const Center(child: Text("እስካሁን ምንም ውጤት አልተመዘገበም!"))
-              : ListView.builder(
-                  padding: const EdgeInsets.all(12),
-                  itemCount: topUsers.length,
-                  itemBuilder: (c, i) {
-                    var user = topUsers[i];
-                    return Card(
-                      color: cardBg(context),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: borderCol(context))),
-                      child: ListTile(
-                        leading: CircleAvatar(backgroundColor: i == 0 ? Colors.amber : i == 1 ? Colors.grey.shade400 : Colors.brown.shade300, child: Text("${i + 1}", style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold))),
-                        title: Text(user['name'] ?? 'Unknown', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: textPrimary(context))),
-                        subtitle: Text("${user['subject']} • ${user['method']}", style: TextStyle(color: isDarkMode(context) ? Colors.greenAccent : Colors.green.shade700, fontSize: 12.5)),
-                        trailing: Text("${user['score']} Pts", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: isDarkMode(context) ? Colors.amber : const Color(0xFF5B4FE9))),
-                      ),
-                    );
-                  },
-                ),
+      appBar: AppBar(
+        title: const Text("🏆 Top 15 Leaderboard"),
+        actions: [IconButton(onPressed: fetchLeaderboard, icon: const Icon(Icons.refresh), tooltip: "Refresh leaderboard")],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+            child: DropdownButtonFormField<String>(
+              value: selectedSubject,
+              decoration: InputDecoration(
+                labelText: "Course",
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              items: ALL_COURSES.map((subject) => DropdownMenuItem(value: subject, child: Text(subject))).toList(),
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() => selectedSubject = value);
+                fetchLeaderboard();
+              },
+            ),
+          ),
+          Expanded(
+            child: isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : loadError != null
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(loadError!, textAlign: TextAlign.center),
+                            const SizedBox(height: 12),
+                            ElevatedButton(onPressed: fetchLeaderboard, child: const Text("Try again")),
+                          ],
+                        ),
+                      )
+                    : topUsers.isEmpty
+                        ? const Center(child: Text("እስካሁን ምንም ውጤት አልተመዘገበም!"))
+                        : ListView.builder(
+                            padding: const EdgeInsets.all(12),
+                            itemCount: topUsers.length,
+                            itemBuilder: (c, i) {
+                              var user = topUsers[i];
+                              final percentage = (user['percentage'] as double);
+                              final photo = user['profile_photo']?.toString() ?? '';
+                              final rankColor = i == 0
+                                  ? Colors.amber
+                                  : i == 1
+                                      ? Colors.grey.shade400
+                                      : i == 2
+                                          ? Colors.brown.shade300
+                                          : const Color(0xFF5B4FE9);
+                              return Card(
+                                color: cardBg(context),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: borderCol(context))),
+                                child: ListTile(
+                                  leading: CircleAvatar(
+                                    radius: 24,
+                                    backgroundColor: rankColor,
+                                    backgroundImage: photo.isNotEmpty ? MemoryImage(base64Decode(photo)) : null,
+                                    child: photo.isEmpty
+                                        ? Text("${i + 1}", style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold))
+                                        : null,
+                                  ),
+                                  title: Text(user['name']?.toString() ?? 'Unknown', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: textPrimary(context))),
+                                  subtitle: Text("${i + 1}ኛ ደረጃ • $selectedSubject", style: TextStyle(color: isDarkMode(context) ? Colors.greenAccent : Colors.green.shade700, fontSize: 12.5)),
+                                  trailing: Text("${percentage.toStringAsFixed(1)}%", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: isDarkMode(context) ? Colors.amber : const Color(0xFF5B4FE9))),
+                                ),
+                              );
+                            },
+                          ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -5164,7 +5634,8 @@ class QuizScreen extends StatefulWidget {
   final String examType;
   final String year;
   final String subject;
-  const QuizScreen({Key? key, required this.examType, required this.year, required this.subject}) : super(key: key);
+  final String mode;
+  const QuizScreen({Key? key, required this.examType, required this.year, required this.subject, required this.mode}) : super(key: key);
   @override
   _QuizScreenState createState() => _QuizScreenState();
 }
@@ -5178,6 +5649,7 @@ class _QuizScreenState extends State<QuizScreen> {
   int? selectedOptionIndex;
   bool isLoading = true;
   bool hasError = false;
+  bool _isCompleted = false;
   Timer? _timer;
   int _remainingSeconds = 0;
 
@@ -5200,7 +5672,7 @@ class _QuizScreenState extends State<QuizScreen> {
         if (mounted) setState(() => _remainingSeconds--);
       } else {
         timer.cancel();
-        if (mounted) showCompletionDialog(isTimeUp: true);
+        _finishQuiz(isTimeUp: true);
       }
     });
   }
@@ -5251,10 +5723,23 @@ class _QuizScreenState extends State<QuizScreen> {
       if (mounted) {
         setState(() {
           questions = rawList.where((q) => q != null && q is Map && q['question'] != null).toList();
-          if (widget.examType == 'trainer' || widget.examType == 'quizzes') questions.shuffle();
+          if (widget.mode == 'practice' || widget.examType == 'trainer' || widget.examType == 'quizzes') {
+            questions.shuffle();
+          }
+          if (widget.mode == 'practice') {
+            for (final question in questions) {
+              final options = parseOptions(question);
+              final correctId = int.tryParse(question['correct_option_id']?.toString() ?? '0') ?? 0;
+              if (correctId >= 0 && correctId < options.length) {
+                final optionOrder = List<int>.generate(options.length, (index) => index)..shuffle();
+                question['options'] = optionOrder.map((index) => options[index]).toList();
+                question['correct_option_id'] = optionOrder.indexOf(correctId);
+              }
+            }
+          }
           userAnswers = List.filled(questions.length, null);
           isLoading = false;
-          if (questions.isNotEmpty) fnStartTimer(questions.length);
+          if (widget.mode == 'exam' && questions.isNotEmpty) fnStartTimer(questions.length);
         });
       }
     } catch (e) {
@@ -5311,18 +5796,24 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   void nextQuestion() {
-    setState(() {
-      if (currentQuestionIndex < questions.length - 1) {
+    if (currentQuestionIndex < questions.length - 1) {
+      setState(() {
         currentQuestionIndex++;
         showExplanation = false;
         selectedOptionIndex = null;
-      } else {
-        _timer?.cancel();
-        _saveAnalyticsAndProgress();
-        _submitScoreToLeaderboard();
-        showCompletionDialog(isTimeUp: false);
-      }
-    });
+      });
+    } else {
+      _finishQuiz(isTimeUp: false);
+    }
+  }
+
+  Future<void> _finishQuiz({required bool isTimeUp}) async {
+    if (_isCompleted) return;
+    _isCompleted = true;
+    _timer?.cancel();
+    await _saveAnalyticsAndProgress();
+    await _submitScoreToLeaderboard();
+    if (mounted) showCompletionDialog(isTimeUp: isTimeUp);
   }
 
   Future<void> _saveAnalyticsAndProgress() async {
@@ -5347,14 +5838,53 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   Future<void> _submitScoreToLeaderboard() async {
-    if (score == 0) return;
     try {
       SharedPreferences prefs = await SharedPreferences.getInstance();
       String deviceId = prefs.getString('device_id') ?? '';
-      String name = prefs.getString('local_name') ?? 'Unknown';
-      String recordId = "${deviceId}_${widget.subject}_${widget.year}";
-      await dbRef("leaderboard/$recordId").set({"name": name, "score": score, "subject": widget.subject, "method": widget.examType.replaceAll('_', ' ').toUpperCase() + " (${widget.year})"});
-    } catch (e) {}
+      if (deviceId.isEmpty) return;
+      String name = prefs.getString('local_name') ?? 'Student';
+      String photo = prefs.getString('profile_photo_base64') ?? '';
+      String sub = widget.subject == "Maths" ? "Mathematics" : widget.subject;
+      String statsRaw = prefs.getString('subject_analytics') ?? '{}';
+      Map stats = jsonDecode(statsRaw);
+      Map subjectRecord = stats[sub] is Map ? Map.from(stats[sub]) : {"correct": 0, "total": 0};
+      int correct = int.tryParse(subjectRecord["correct"]?.toString() ?? '0') ?? 0;
+      int total = int.tryParse(subjectRecord["total"]?.toString() ?? '0') ?? 0;
+      if (total <= 0) return;
+      double percentage = ((correct / total) * 100).clamp(0, 100).toDouble();
+      String recordId = "${deviceId}_${sub}";
+      await dbRef("leaderboard/$recordId").runTransaction((Object? currentData) {
+        final existing = currentData is Map ? currentData : null;
+        final existingPercentage = existing?['percentage'];
+        if (existingPercentage is num && existingPercentage.toDouble() >= percentage) {
+          final retained = Map<String, dynamic>.from(existing!);
+          retained["name"] = name;
+          retained["device_id"] = deviceId;
+          if (photo.isNotEmpty) retained["profile_photo"] = photo;
+          if (existingPercentage.toDouble() == percentage) {
+            retained["correct"] = correct;
+            retained["total"] = total;
+          }
+          return Transaction.success(retained);
+        }
+        return Transaction.success({
+          "name": name,
+          "device_id": deviceId,
+          "percentage": percentage,
+          "correct": correct,
+          "total": total,
+          "subject": sub,
+          "profile_photo": photo,
+          "method": "Cumulative course progress",
+        });
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Your exam score couldn't be saved to the leaderboard.")),
+        );
+      }
+    }
   }
 
   void showCompletionDialog({required bool isTimeUp}) {
@@ -5422,10 +5952,11 @@ class _QuizScreenState extends State<QuizScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text("${widget.subject} (${widget.year})", style: const TextStyle(fontSize: 16)),
+        title: Text("${widget.subject} (${widget.year}) • ${widget.mode == 'exam' ? 'Exam' : 'Practice'}", style: const TextStyle(fontSize: 16)),
         actions: [
           IconButton(icon: const Icon(Icons.star_border_rounded, color: Colors.amber), tooltip: "Bookmark Question", onPressed: _bookmarkCurrentQuestion),
-          Center(child: Padding(padding: const EdgeInsets.only(right: 14), child: Text("⏱ $timeStr", style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: dark ? Colors.amberAccent : const Color(0xFF5B4FE9))))),
+          if (widget.mode == 'exam')
+            Center(child: Padding(padding: const EdgeInsets.only(right: 14), child: Text("⏱ $timeStr", style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: dark ? Colors.amberAccent : const Color(0xFF5B4FE9))))),
         ],
       ),
       body: SingleChildScrollView(
@@ -5433,7 +5964,13 @@ class _QuizScreenState extends State<QuizScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text("Q: ${currentQuestionIndex + 1}/${questions.length}", style: TextStyle(color: textSecondary(context), fontWeight: FontWeight.bold)), Text("Score: $score", style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green))]),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text("Q: ${currentQuestionIndex + 1}/${questions.length}", style: TextStyle(color: textSecondary(context), fontWeight: FontWeight.bold)),
+                if (widget.mode == 'practice') Text("Score: $score", style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
+              ],
+            ),
             const SizedBox(height: 8),
             ClipRRect(
               borderRadius: BorderRadius.circular(6),
@@ -5454,7 +5991,10 @@ class _QuizScreenState extends State<QuizScreen> {
             ...List.generate(options.length, (i) {
               Color bCol = cardBg(context);
               Color txtCol = textPrimary(context);
-              if (showExplanation) {
+              if (widget.mode == 'exam' && selectedOptionIndex == i) {
+                bCol = const Color(0xFF5B4FE9);
+                txtCol = Colors.white;
+              } else if (showExplanation && widget.mode == 'practice') {
                 int correctId = int.tryParse(currentQ['correct_option_id']?.toString() ?? '0') ?? 0;
                 if (i == correctId) {
                   bCol = Colors.green.shade600;
@@ -5480,7 +6020,7 @@ class _QuizScreenState extends State<QuizScreen> {
                 ),
               );
             }),
-            if (showExplanation) ...[
+            if (showExplanation && widget.mode == 'practice') ...[
               const SizedBox(height: 10),
               Container(
                 padding: const EdgeInsets.all(14),
@@ -5488,11 +6028,28 @@ class _QuizScreenState extends State<QuizScreen> {
                 child: Text("💡 ${currentQ['explanation']?.toString() ?? 'ማብራሪያ የለውም።'}", style: TextStyle(color: dark ? Colors.amber : Colors.orange.shade900, fontSize: 14.5, height: 1.4)),
               ),
               const SizedBox(height: 18),
+            ],
+            if (widget.mode == 'exam') ...[
+              const SizedBox(height: 18),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF5B4FE9), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                onPressed: nextQuestion,
+                child: Text(
+                  currentQuestionIndex == questions.length - 1
+                      ? "Finish Exam"
+                      : showExplanation
+                          ? "Next Question ➡️"
+                          : "Skip Question ➡️",
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                ),
+              )
+            ],
+            if (showExplanation && widget.mode == 'practice') ...[
               ElevatedButton(
                 style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF5B4FE9), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                 onPressed: nextQuestion,
                 child: const Text("Next Question ➡️", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
-              )
+              ),
             ],
           ],
         ),
@@ -5616,8 +6173,90 @@ class SubjectSelectionScreen extends StatelessWidget {
         itemCount: ALL_COURSES.length,
         itemBuilder: (c, i) => ElevatedButton(
           style: ElevatedButton.styleFrom(backgroundColor: colors[i % colors.length], shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QuizScreen(examType: examType, year: year, subject: ALL_COURSES[i]))),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QuizModeSelectionScreen(examType: examType, year: year, subject: ALL_COURSES[i]))),
           child: Text(ALL_COURSES[i], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+        ),
+      ),
+    );
+  }
+}
+
+class QuizModeSelectionScreen extends StatelessWidget {
+  final String examType;
+  final String year;
+  final String subject;
+
+  const QuizModeSelectionScreen({
+    Key? key,
+    required this.examType,
+    required this.year,
+    required this.subject,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text("$subject • Choose Mode")),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            _buildModeCard(
+              context,
+              mode: 'exam',
+              title: "Exam Mode",
+              description: "Timed test. Answers and explanations are shown after you finish.",
+              icon: Icons.timer_outlined,
+              color: const Color(0xFF5B4FE9),
+            ),
+            const SizedBox(height: 14),
+            _buildModeCard(
+              context,
+              mode: 'practice',
+              title: "Practice Mode",
+              description: "Untimed, shuffled questions and choices with instant explanations.",
+              icon: Icons.school_outlined,
+              color: Colors.teal,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildModeCard(
+    BuildContext context, {
+    required String mode,
+    required String title,
+    required String description,
+    required IconData icon,
+    required Color color,
+  }) {
+    return Card(
+      color: cardBg(context),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: borderCol(context)),
+      ),
+      child: ListTile(
+        contentPadding: const EdgeInsets.all(16),
+        leading: Icon(icon, color: color, size: 32),
+        title: Text(title, style: TextStyle(color: textPrimary(context), fontWeight: FontWeight.bold)),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(description, style: TextStyle(color: textSecondary(context))),
+        ),
+        trailing: Icon(Icons.arrow_forward_ios, color: color, size: 18),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => QuizScreen(
+              examType: examType,
+              year: year,
+              subject: subject,
+              mode: mode,
+            ),
+          ),
         ),
       ),
     );

@@ -4,10 +4,13 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -31,22 +34,27 @@ jobs:
           flutter-version: '3.24.3'
           channel: 'stable'
 
-      - name: Ensure Permanent Keystore Exists
-        run: |
-          if [ ! -f "remedial-release-key.jks" ]; then
-            keytool -genkey -v -keystore remedial-release-key.jks \
-              -keyalg RSA -keysize 2048 -validity 10000 -alias remedial_key \
-              -dname "CN=Mubarek Mustefa, OU=Remedial Matrix, O=Remedial Matrix, L=Addis Ababa, S=AA, C=ET" \
-              -storepass Remedial2026 -keypass Remedial2026
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add remedial-release-key.jks
-            git commit -m "Save permanent signing keystore [skip ci]" || true
-            git push || true
-          fi
-
       - name: Create Flutter Project
         run: flutter create --org com.remedial.matrix --project-name remedial_matrix app_build
+
+      - name: Prepare Android signing files
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::error::Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD repository secrets."
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > remedial-release-key.jks
+          cat > app_build/android/key.properties <<EOF
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyPassword=$ANDROID_KEY_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          storeFile=app/remedial-release-key.jks
+          EOF
 
       - name: Copy Files into Project
         run: |
@@ -146,10 +154,12 @@ jobs:
               }
               signingConfigs {
                   release {
-                      storeFile file("remedial-release-key.jks")
-                      storePassword "Remedial2026"
-                      keyAlias "remedial_key"
-                      keyPassword "Remedial2026"
+                      def keystoreProperties = new Properties()
+                      file("../key.properties").withInputStream { keystoreProperties.load(it) }
+                      storeFile rootProject.file(keystoreProperties["storeFile"])
+                      storePassword keystoreProperties["storePassword"]
+                      keyAlias keystoreProperties["keyAlias"]
+                      keyPassword keystoreProperties["keyPassword"]
                   }
               }
               lintOptions {
@@ -238,11 +248,4 @@ jobs:
         with:
           name: Remedial-Matrix-Universal-APK
           path: Remedial_Matrix_Universal.apk
-
-      - name: Publish to Private Releases Backup
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.3.0
-          name: Remedial Matrix v1.3.0
-          files: Remedial_Matrix_Universal.apk
 
